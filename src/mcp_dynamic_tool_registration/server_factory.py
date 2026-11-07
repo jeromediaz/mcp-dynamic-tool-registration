@@ -954,7 +954,9 @@ def build_streamable_http_asgi_app(
             exception it raises means "unauthorized" (401).
         context_factory: Builds the per-request context from the validated
             payload; ``None`` means no context is published and handlers are
-            built without context injection.
+            built without context injection.  A ``PermissionError`` it raises
+            (e.g. the token's subject was deactivated) is answered with 401;
+            any other exception propagates.
         audit_hook: Passed through to :func:`build_mcp_server`.
         error_handler: Passed through to :func:`build_mcp_server`.
         coerce_args: Passed through to :func:`build_mcp_server`.
@@ -1045,11 +1047,19 @@ def build_streamable_http_asgi_app(
             ),
         }
 
-        var_token = (
-            current_request_context.set(context_factory(token_payload))
-            if context_factory is not None
-            else None
-        )
+        var_token = None
+        if context_factory is not None:
+            try:
+                host_context = context_factory(token_payload)
+            except PermissionError:
+                logger.info(
+                    "MCP request rejected: context factory refused the caller "
+                    "for server=%s",
+                    name,
+                )
+                await _send_json_error(send, 401, "Invalid or unauthorized token")
+                return
+            var_token = current_request_context.set(host_context)
         # When a session guard is configured, the per-request context is
         # published BEFORE it runs (and reset on every exit path) so the
         # guard can inspect the live MCP frame — e.g. reject a tool call

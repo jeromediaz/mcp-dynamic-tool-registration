@@ -79,6 +79,41 @@ class TestBuildStreamableHttpAsgiApp:
 
         assert sent[0]["status"] == 401
 
+    def test_context_factory_permission_error_gets_the_static_401(self):
+        registry = ToolRegistry("demo")
+        calls = []
+
+        def context_factory(payload: dict) -> SimpleNamespace:
+            raise PermissionError("Token subject is no longer a valid user")
+
+        asgi_app, session_manager = build_streamable_http_asgi_app(
+            "demo",
+            registry,
+            token_validator=lambda t: {"uid": "u1"},
+            context_factory=context_factory,
+        )
+
+        async def fake_handle_request(scope, receive, send):
+            calls.append(scope)
+
+        session_manager.handle_request = fake_handle_request  # type: ignore[method-assign]
+
+        sent = []
+
+        async def send(message):
+            sent.append(message)
+
+        async def receive():
+            return {"type": "http.disconnect"}
+
+        scope = {"type": "http", "headers": [(b"authorization", b"Bearer ok")]}
+        asyncio.run(asgi_app(scope, receive, send))
+
+        assert sent[0]["status"] == 401
+        assert json.loads(sent[1]["body"]) == {"error": "Invalid or unauthorized token"}
+        assert calls == []
+        assert current_request_context.get() is None
+
     def test_valid_token_delegates_to_session_manager(self):
         registry = ToolRegistry("demo")
         calls = []
