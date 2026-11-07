@@ -343,7 +343,11 @@ issue or verify tokens itself: you supply the policy.
 
 **What the client sends.** An `Authorization: Bearer <token>` header (the
 `Bearer` scheme is case-insensitive). The token is never read from query
-parameters or cookies.
+parameters or cookies. If the request carries several `Authorization` headers,
+the **first** one using the `Bearer` scheme wins and the others are ignored (an
+empty first token is rejected, not skipped). A proxy in front of the server
+that reorders or joins duplicate `Authorization` headers can therefore change
+which token is used: have it reject or normalise duplicates.
 
 **`token_validator(token) -> payload`.** Called with the raw token. Return any
 object describing the caller (a dict of claims, a user object…); **raise any

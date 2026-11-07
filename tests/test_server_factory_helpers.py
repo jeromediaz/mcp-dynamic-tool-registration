@@ -277,6 +277,33 @@ class TestExtractBearerToken:
         scope = {"headers": [(b"authorization", b"Bearer   ")]}
         assert _extract_bearer_token(scope) is None
 
+    def test_first_bearer_header_wins_over_later_duplicates(self):
+        scope = {
+            "headers": [
+                (b"authorization", b"Bearer first"),
+                (b"authorization", b"Bearer second"),
+            ]
+        }
+        assert _extract_bearer_token(scope) == "first"
+
+    def test_non_bearer_header_before_a_bearer_one_is_skipped(self):
+        scope = {
+            "headers": [
+                (b"authorization", b"Basic abc"),
+                (b"authorization", b"Bearer second"),
+            ]
+        }
+        assert _extract_bearer_token(scope) == "second"
+
+    def test_empty_first_bearer_token_is_not_replaced_by_a_later_one(self):
+        scope = {
+            "headers": [
+                (b"authorization", b"Bearer "),
+                (b"authorization", b"Bearer second"),
+            ]
+        }
+        assert _extract_bearer_token(scope) is None
+
 
 class TestExtractHeader:
     def test_case_insensitive_lookup(self):

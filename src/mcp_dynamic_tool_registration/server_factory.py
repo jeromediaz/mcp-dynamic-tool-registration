@@ -683,6 +683,9 @@ class AsgiApp:
 
 
 def _extract_bearer_token(scope: Mapping[str, Any]) -> str | None:
+    """The token of the FIRST ``Authorization: Bearer`` header; any further
+    ``Authorization`` headers are ignored, and an empty first token is not
+    skipped in favour of a later one."""
     for raw_key, raw_value in scope.get("headers", []):
         if raw_key.decode("latin-1").lower() == "authorization":
             value = raw_value.decode("latin-1")
