@@ -376,8 +376,9 @@ whose credentials map to a different principal and that presents an existing
 session id is answered `404 Session not found`, exactly as if the session did
 not exist. `principal_of` returns that principal — typically a user id, so a
 refreshed token of the same user keeps working on its session. Without it, the
-principal is a SHA-256 of the bearer token, which binds a session to the exact
-token that created it.
+principal is `sha256(token)`, which binds a session to the exact token that
+created it: a reissued or refreshed token is a new principal and cannot reuse
+the old token's sessions, so pass `principal_of` whenever your tokens rotate.
 
 **Context lifetime caveat.** Tool calls of a session run inside the session's
 own task, which keeps the context built for the **session-creating** request.

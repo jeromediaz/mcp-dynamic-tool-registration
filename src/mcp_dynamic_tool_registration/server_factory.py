@@ -970,9 +970,11 @@ def build_streamable_http_asgi_app(
             (e.g. a user id). Each MCP session is bound to the caller that
             created it: a request carrying another caller's credentials and
             an existing ``mcp-session-id`` is answered as if the session did
-            not exist (404). Defaults to a SHA-256 of the bearer token, which
-            binds a session to the exact token that created it. An exception
-            raised here is treated like an invalid token (401).
+            not exist (404). Defaults to ``sha256(token)``, which binds a
+            session to the exact token that created it, so every reissued or
+            refreshed token is a new principal: hosts that rotate tokens
+            should pass this. An exception raised here is treated like an
+            invalid token (401).
         session_guard: Called as ``(raw_bearer_token, host_context)`` on
             EVERY HTTP request that reaches the ASGI app after the token
             validates — including follow-up requests on an already-open
