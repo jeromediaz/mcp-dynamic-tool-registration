@@ -160,6 +160,31 @@ _ERROR_CODE_RE = re.compile(r"^[a-z0-9_]{1,64}$")
 lower-case token, so a caller-supplied or arbitrary value never reaches the
 tool-result text through this header."""
 
+_MAX_COERCE_DEPTH = 64
+"""Deepest container nesting the JSON-string coercion walkers will follow.
+The walkers recurse, and a client can build a payload that exhausts the
+interpreter stack with a few kilobytes."""
+
+
+class _ArgumentsTooDeepError(ValueError):
+    """Tool-call arguments nest deeper than ``_MAX_COERCE_DEPTH``."""
+
+
+def _decode_container(text: str) -> list[Any] | dict[str, Any] | None:
+    """Parse *text* as a JSON array or object; ``None`` when it is neither.
+
+    Raises:
+        _ArgumentsTooDeepError: the text nests beyond the JSON parser's own
+            recursion limit.
+    """
+    try:
+        parsed = json.loads(text)
+    except RecursionError:
+        raise _ArgumentsTooDeepError from None
+    except ValueError:
+        return None
+    return parsed if isinstance(parsed, (list, dict)) else None
+
 
 def coerce_json_strings(value: Any) -> Any:
     """Recursively coerce string values that look like JSON containers into
@@ -183,21 +208,26 @@ def coerce_json_strings(value: Any) -> Any:
     :func:`coerce_json_strings_with_schema` instead, which decodes strings
     only where the field's declared type admits an object or array, so
     scalar-typed fields are never rebound to containers.
+
+    Raises:
+        ValueError: *value* nests deeper than ``_MAX_COERCE_DEPTH``.
     """
+    return _coerce_json_strings(value, 0)
+
+
+def _coerce_json_strings(value: Any, depth: int) -> Any:
+    if depth > _MAX_COERCE_DEPTH:
+        raise _ArgumentsTooDeepError
     if isinstance(value, str):
         stripped = value.lstrip()
         if stripped and stripped[0] in ("[", "{"):
-            try:
-                parsed = json.loads(value)
-            except (json.JSONDecodeError, ValueError):
-                return value
-            if isinstance(parsed, (list, dict)):
-                return coerce_json_strings(parsed)
-            return value
+            parsed = _decode_container(value)
+            if parsed is not None:
+                return _coerce_json_strings(parsed, depth + 1)
     elif isinstance(value, list):
-        return [coerce_json_strings(item) for item in value]
+        return [_coerce_json_strings(item, depth + 1) for item in value]
     elif isinstance(value, dict):
-        return {k: coerce_json_strings(v) for k, v in value.items()}
+        return {k: _coerce_json_strings(v, depth + 1) for k, v in value.items()}
     return value
 
 
@@ -304,23 +334,33 @@ def _field_admits_containers(types_admitted: set[str]) -> bool:
     return "any" in types_admitted or bool(types_admitted & {"object", "array"})
 
 
-def _schema_walk(value: Any, schema: Any, defs: dict[str, dict[str, Any]]) -> Any:
+def _schema_walk(
+    value: Any, schema: Any, defs: dict[str, dict[str, Any]], depth: int = 0
+) -> Any:
     """Recursively coerce double-encoded JSON strings inside *value*, guided
     by the JSON Schema node *schema* that describes it.  A string is decoded
     only when its schema admits an object or array and the string parses as
-    one; anything else is returned unchanged."""
+    one; anything else is returned unchanged.
+
+    Raises:
+        _ArgumentsTooDeepError: *depth* exceeds ``_MAX_COERCE_DEPTH``.
+    """
+    if depth > _MAX_COERCE_DEPTH:
+        raise _ArgumentsTooDeepError
     schema = _normalize_schema(schema, defs)
 
     if isinstance(value, str):
-        return _schema_walk_str(value, schema, defs)
+        return _schema_walk_str(value, schema, defs, depth)
     if isinstance(value, list):
-        return _schema_walk_list(value, schema, defs)
+        return _schema_walk_list(value, schema, defs, depth)
     if isinstance(value, dict):
-        return _schema_walk_dict(value, schema, defs)
+        return _schema_walk_dict(value, schema, defs, depth)
     return value
 
 
-def _schema_walk_str(value: str, schema: Any, defs: dict[str, dict[str, Any]]) -> Any:
+def _schema_walk_str(
+    value: str, schema: Any, defs: dict[str, dict[str, Any]], depth: int
+) -> Any:
     """Decode *value* under *schema* when its declared type admits a
     container, the string starts with ``[``/``{``, and it parses as a JSON
     container; otherwise return it unchanged so normal validation happens."""
@@ -329,17 +369,14 @@ def _schema_walk_str(value: str, schema: Any, defs: dict[str, dict[str, Any]]) -
     stripped = value.lstrip()
     if not stripped or stripped[0] not in ("[", "{"):
         return value
-    try:
-        parsed = json.loads(value)
-    except (json.JSONDecodeError, ValueError):
+    parsed = _decode_container(value)
+    if parsed is None:
         return value
-    if isinstance(parsed, (list, dict)):
-        return _schema_walk(parsed, schema, defs)
-    return value
+    return _schema_walk(parsed, schema, defs, depth + 1)
 
 
 def _schema_walk_list(
-    value: list[Any], schema: Any, defs: dict[str, dict[str, Any]]
+    value: list[Any], schema: Any, defs: dict[str, dict[str, Any]], depth: int
 ) -> list[Any]:
     """Walk list items under the schema's ``items`` node (or the positional
     member schemas when ``items`` is a list, as pydantic emits for tuples)."""
@@ -354,12 +391,12 @@ def _schema_walk_list(
     out: list[Any] = []
     for i, item in enumerate(value):
         member = positional[i] if positional and i < len(positional) else item_schema
-        out.append(_schema_walk(item, member, defs))
+        out.append(_schema_walk(item, member, defs, depth + 1))
     return out
 
 
 def _schema_walk_dict(
-    value: dict[str, Any], schema: Any, defs: dict[str, dict[str, Any]]
+    value: dict[str, Any], schema: Any, defs: dict[str, dict[str, Any]], depth: int
 ) -> dict[str, Any]:
     """Walk dict values under the schema's ``properties``; keys with no
     matching property descend into the union members' schemas
@@ -379,16 +416,16 @@ def _schema_walk_dict(
     result: dict[str, Any] = {}
     for k, v in value.items():
         if k in properties:
-            result[k] = _schema_walk(v, properties[k], defs)
+            result[k] = _schema_walk(v, properties[k], defs, depth + 1)
         elif member_schemas:
             merged: Any = v
             for member in member_schemas:
-                merged = _schema_walk(merged, member, defs)
+                merged = _schema_walk(merged, member, defs, depth + 1)
             result[k] = merged
         elif additional is None:
             result[k] = v
         else:
-            result[k] = _schema_walk(v, additional, defs)
+            result[k] = _schema_walk(v, additional, defs, depth + 1)
     return result
 
 
@@ -459,18 +496,14 @@ def coerce_json_strings_with_schema(
                 result[k] = v
                 continue
             stripped = v.lstrip()
-            if stripped and stripped[0] in ("[", "{"):
-                try:
-                    parsed = json.loads(v)
-                except (json.JSONDecodeError, ValueError):
-                    result[k] = v
-                    continue
-                if isinstance(parsed, (list, dict)):
-                    result[k] = _schema_walk(parsed, field_schema, defs)
-                    continue
-            result[k] = v
+            parsed = (
+                _decode_container(v) if stripped and stripped[0] in ("[", "{") else None
+            )
+            result[k] = (
+                v if parsed is None else _schema_walk(parsed, field_schema, defs, 1)
+            )
         elif isinstance(v, (list, dict)):
-            result[k] = _schema_walk(v, field_schema, defs)
+            result[k] = _schema_walk(v, field_schema, defs, 1)
         else:
             result[k] = v
     return result
@@ -829,7 +862,14 @@ def build_mcp_server(
         # declared type admits an object or array, so a scalar-typed field
         # never has its string value silently rewritten into a container.
         if coerce_args:
-            arguments = coerce_json_strings_with_schema(arguments, spec.input_schema)
+            try:
+                arguments = coerce_json_strings_with_schema(
+                    arguments, spec.input_schema
+                )
+            except _ArgumentsTooDeepError:
+                return _invalid_arguments_result(
+                    tool_name, "arguments are nested too deeply"
+                )
 
         # Malformed arguments (unknown/missing/mistyped fields) are a caller
         # mistake, not a server fault: answer with a normal isError result

@@ -12,10 +12,12 @@ from mcp import types
 from pydantic import BaseModel
 
 from mcp_dynamic_tool_registration.server_factory import (
+    _MAX_COERCE_DEPTH,
     _MAX_ERROR_DETAIL_CHARS,
     DEFAULT_ARGUMENT_LIMITS,
     ArgumentLimits,
     AsgiApp,
+    _ArgumentsTooDeepError,
     _extract_bearer_token,
     _extract_header,
     _validate_arguments,
@@ -202,6 +204,49 @@ class TestSchemaAwareCoercion:
 
         result = coerce_json_strings_with_schema({"payload": '{"a":1}'}, In)
         assert result["payload"] == {"a": 1}
+
+
+class TestCoercionDepthCap:
+    """The coercion walkers recurse, so a cheap deeply nested payload must be
+    refused with a clean error instead of exhausting the interpreter stack."""
+
+    class In(BaseModel):
+        body: dict | list | None = None
+
+    def test_schema_walk_refuses_nesting_beyond_the_cap(self):
+        deep: object = "leaf"
+        for _ in range(_MAX_COERCE_DEPTH + 10):
+            deep = [deep]
+
+        with pytest.raises(_ArgumentsTooDeepError):
+            coerce_json_strings_with_schema({"body": deep}, self.In)
+
+    def test_nesting_within_the_cap_is_still_coerced(self):
+        inner: object = ["leaf"]
+        for _ in range(10):
+            inner = [inner]
+
+        result = coerce_json_strings_with_schema({"body": json.dumps(inner)}, self.In)
+
+        assert result["body"] == inner
+
+    def test_100k_deep_json_string_is_refused_without_recursion_error(self):
+        payload = "[" * 100_000 + "]" * 100_000
+
+        with pytest.raises(_ArgumentsTooDeepError):
+            coerce_json_strings_with_schema({"body": payload}, self.In)
+
+    def test_schemaless_walker_refuses_nesting_beyond_the_cap(self):
+        payload = "[" * 100_000 + "]" * 100_000
+
+        with pytest.raises(_ArgumentsTooDeepError):
+            coerce_json_strings(payload)
+
+        deep: object = "leaf"
+        for _ in range(_MAX_COERCE_DEPTH + 10):
+            deep = {"k": deep}
+        with pytest.raises(_ArgumentsTooDeepError):
+            coerce_json_strings(deep)
 
 
 class TestExtractBearerToken:

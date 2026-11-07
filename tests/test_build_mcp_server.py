@@ -179,6 +179,30 @@ class TestBuildMcpServer:
         assert "markdown" in result.root.content[0].text
         called.assert_not_called()
 
+    def test_call_tool_deeply_nested_json_string_returns_static_input_error(self):
+        from pydantic import BaseModel
+
+        class BodyInput(BaseModel):
+            body: dict | list | None = None
+
+        registry = ToolRegistry("demo")
+        called = MagicMock()
+        registry.add_tool(
+            name="body",
+            description="Body.",
+            input_schema=BodyInput,
+            handler=lambda body=None, context=None: called() or {},
+        )
+        server = build_mcp_server("demo", registry)
+
+        result = _call(server, "body", {"body": "[" * 100_000 + "]" * 100_000})
+
+        assert result.isError is True
+        assert result.content[0].text == (
+            "Invalid arguments for tool 'body': arguments are nested too deeply"
+        )
+        called.assert_not_called()
+
     def test_call_tool_missing_required_argument_returns_error_result(self):
         from pydantic import BaseModel
 
