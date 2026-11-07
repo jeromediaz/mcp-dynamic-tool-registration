@@ -146,6 +146,14 @@ class TestBuildMcpServer:
         result = asyncio.run(call_tool_handler(request))
         assert result.root.isError is True
 
+    def test_call_tool_unknown_tool_echoes_a_bounded_name(self):
+        server = build_mcp_server("demo", ToolRegistry("demo"))
+
+        result = _call(server, "x" * 10_000, {})
+
+        assert result.isError is True
+        assert result.content[0].text == "Unknown tool: " + "x" * 256
+
     def test_call_tool_unexpected_argument_returns_error_without_calling_handler(self):
         """A bad kwarg (e.g. a typo'd field name) must be rejected as a
         clean isError tool result against input_schema, never reach the

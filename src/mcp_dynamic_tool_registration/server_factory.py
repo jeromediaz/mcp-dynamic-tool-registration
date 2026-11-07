@@ -146,6 +146,9 @@ _MAX_ERROR_LINES = 10
 """Cap on how many validation-error lines a single argument-validation reply
 renders for the client; anything beyond that is summarized by count."""
 
+_MAX_TOOL_NAME_ECHO_CHARS = 256
+"""Cap on how much of an unknown tool name is echoed back to the caller."""
+
 _MAX_ERROR_DETAIL_CHARS = 4096
 """Cap on how much of a usage-error message reaches the client.  Anything
 longer is truncated here, so an unexpected error whose text carries
@@ -854,7 +857,7 @@ def build_mcp_server(
     async def _call_tool(tool_name: str, arguments: dict[str, Any]) -> Any:
         spec = tool_registry.get_tool(tool_name)
         if spec is None:
-            raise ValueError(f"Unknown tool: {tool_name}")
+            raise ValueError(f"Unknown tool: {tool_name[:_MAX_TOOL_NAME_ECHO_CHARS]}")
 
         # Coerce before both validation and the handler call so the coerced
         # values are what actually reach the handler. Coercion is schema-
