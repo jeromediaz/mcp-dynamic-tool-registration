@@ -223,7 +223,7 @@ def coerce_json_strings(value: Any) -> Any:
 
 
 def _coerce_json_strings(value: Any, depth: int) -> Any:
-    if depth > _MAX_COERCE_DEPTH:
+    if depth > _MAX_COERCE_DEPTH and isinstance(value, (list, dict)):
         raise _ArgumentsTooDeepError
     if isinstance(value, str):
         stripped = value.lstrip()
@@ -352,7 +352,7 @@ def _schema_walk(
     Raises:
         _ArgumentsTooDeepError: *depth* exceeds ``_MAX_COERCE_DEPTH``.
     """
-    if depth > _MAX_COERCE_DEPTH:
+    if depth > _MAX_COERCE_DEPTH and isinstance(value, (list, dict)):
         raise _ArgumentsTooDeepError
     schema = _normalize_schema(schema, defs)
 

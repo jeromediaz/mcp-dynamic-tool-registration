@@ -85,8 +85,15 @@ class _FakeServer:
 
 
 class TestRegisterToolDecorator:
-    def test_marks_is_mcp_tool(self):
-        assert list_items_tool.is_mcp_tool is True
+    def test_is_register_tool_rejects_a_function_with_a_truthy_look_alike_marker(
+        self,
+    ):
+        def impostor(): ...
+
+        impostor.is_mcp_tool = True  # type: ignore[attr-defined]
+        impostor._register_tool_marker = True  # type: ignore[attr-defined]
+
+        assert not is_register_tool(impostor)
 
     def test_is_register_tool_predicate_true(self):
         assert is_register_tool(list_items_tool)

@@ -14,7 +14,7 @@ from mcp_dynamic_tool_registration.register_tools import (
     register_tools,
 )
 from mcp_dynamic_tool_registration.registry import McpServerRegistry
-from mcp_dynamic_tool_registration.tool_decorator import register_tool
+from mcp_dynamic_tool_registration.tool_decorator import _TOOL_MARKER, register_tool
 
 # ---------------------------------------------------------------------------
 # Synthetic module of @register_tool-decorated functions (this module itself)
@@ -150,9 +150,9 @@ class TestRegisterTools:
             raise RuntimeError("boom: broken tool registration")
 
         # Mimic a @register_tool wrapper: is_register_tool() identifies tools
-        # by their is_mcp_tool attribute, and the module filter requires the
+        # by their private marker, and the module filter requires the
         # wrapper's __module__ to equal the module's canonical __name__.
-        broken_tool.is_mcp_tool = True
+        broken_tool._register_tool_marker = _TOOL_MARKER
         broken_tool.__module__ = "_mdtr_failing_module"
 
         failing = types.ModuleType("_mdtr_failing_module")

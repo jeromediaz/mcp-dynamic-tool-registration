@@ -16,6 +16,10 @@ from typing import Any, Protocol
 
 from pydantic import BaseModel
 
+_TOOL_MARKER = "mcp_dynamic_tool_registration.register_tool"
+"""Compared by equality, not identity, so routes decorated by another loaded
+copy of this module (a reload, a duplicate install) are still recognised."""
+
 
 class ToolEnabledCallback(Protocol):
     def __call__(self, *args: Any, **params: Any) -> bool: ...
@@ -89,8 +93,8 @@ def register_tool(
     """Decorator that marks a function as an MCP tool to be registered later.
 
     Usage mirrors ``@register_route``: decorate a handler function, and the
-    decorator returns a ``wrapper(server, **params)`` callable tagged with
-    ``.is_mcp_tool = True``, discovered later via ``inspect.getmembers`` (see
+    decorator returns a ``wrapper(server, **params)`` callable carrying a
+    private marker, discovered later via ``inspect.getmembers`` (see
     ``register_tools.py``).
 
     Args:
@@ -106,7 +110,7 @@ def register_tool(
         **tool_kwargs: Extra kwargs forwarded to ``server.add_tool()``.
 
     Returns:
-        A ``Callable`` wrapper tagged with ``.is_mcp_tool = True``. When
+        A ``Callable`` wrapper recognised by :func:`is_register_tool`. When
         called as ``wrapper(server, **params)``, it registers the original
         function on *server* with *params* bound as parameter defaults via
         :func:`_bind_params_as_defaults`.
@@ -153,7 +157,7 @@ def register_tool(
             )
 
         wrapper.__module__ = func.__module__
-        wrapper.is_mcp_tool = True  # type: ignore[attr-defined]
+        wrapper._register_tool_marker = _TOOL_MARKER  # type: ignore[attr-defined]
         wrapper._tool_meta = {  # type: ignore[attr-defined]
             "name": tool_name,
             "description": tool_description,
@@ -166,4 +170,7 @@ def register_tool(
 
 
 def is_register_tool(func: Any) -> bool:
-    return isinstance(func, types.FunctionType) and getattr(func, "is_mcp_tool", False)
+    return (
+        isinstance(func, types.FunctionType)
+        and getattr(func, "_register_tool_marker", None) == _TOOL_MARKER
+    )

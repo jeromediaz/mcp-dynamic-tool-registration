@@ -221,6 +221,24 @@ class TestCoercionDepthCap:
         with pytest.raises(_ArgumentsTooDeepError):
             coerce_json_strings_with_schema({"body": deep}, self.In)
 
+    def test_cap_boundary_is_exact_for_both_walkers(self):
+        def nested(levels: int) -> object:
+            value: object = ["leaf"]
+            for _ in range(levels - 1):
+                value = [value]
+            return value
+
+        assert coerce_json_strings_with_schema(
+            {"body": nested(_MAX_COERCE_DEPTH)}, self.In
+        )
+        assert coerce_json_strings({"body": nested(_MAX_COERCE_DEPTH)})
+        with pytest.raises(_ArgumentsTooDeepError):
+            coerce_json_strings_with_schema(
+                {"body": nested(_MAX_COERCE_DEPTH + 1)}, self.In
+            )
+        with pytest.raises(_ArgumentsTooDeepError):
+            coerce_json_strings({"body": nested(_MAX_COERCE_DEPTH + 1)})
+
     def test_nesting_within_the_cap_is_still_coerced(self):
         inner: object = ["leaf"]
         for _ in range(10):
