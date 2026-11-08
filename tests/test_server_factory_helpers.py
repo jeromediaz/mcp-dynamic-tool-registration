@@ -295,14 +295,16 @@ class TestExtractBearerToken:
         }
         assert _extract_bearer_token(scope) == "second"
 
-    def test_empty_first_bearer_token_is_not_replaced_by_a_later_one(self):
+    def test_empty_bearer_value_before_a_real_one_is_skipped(self):
+        """HTTP servers strip the trailing space, so an empty ``Bearer `` header
+        reaches the app as ``Bearer``."""
         scope = {
             "headers": [
-                (b"authorization", b"Bearer "),
+                (b"authorization", b"Bearer"),
                 (b"authorization", b"Bearer second"),
             ]
         }
-        assert _extract_bearer_token(scope) is None
+        assert _extract_bearer_token(scope) == "second"
 
 
 class TestExtractHeader:

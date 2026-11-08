@@ -687,9 +687,8 @@ class AsgiApp:
 
 
 def _extract_bearer_token(scope: Mapping[str, Any]) -> str | None:
-    """The token of the FIRST ``Authorization: Bearer`` header; any further
-    ``Authorization`` headers are ignored, and an empty first token is not
-    skipped in favour of a later one."""
+    """The token of the FIRST ``Authorization: Bearer <token>`` header; any
+    further ``Authorization`` headers are ignored."""
     for raw_key, raw_value in scope.get("headers", []):
         if raw_key.decode("latin-1").lower() == "authorization":
             value = raw_value.decode("latin-1")
@@ -877,6 +876,9 @@ def build_mcp_server(
                     arguments, spec.input_schema
                 )
             except _ArgumentsTooDeepError:
+                logger.warning(
+                    "Tool %r rejected its arguments: nested too deeply", tool_name
+                )
                 return _invalid_arguments_result(
                     tool_name, "arguments are nested too deeply"
                 )
@@ -1074,11 +1076,12 @@ def build_streamable_http_asgi_app(
         if context_factory is not None:
             try:
                 host_context = context_factory(token_payload)
-            except PermissionError:
-                logger.info(
+            except PermissionError as exc:
+                logger.warning(
                     "MCP request rejected: context factory refused the caller "
-                    "for server=%s",
+                    "for server=%s: %s",
                     name,
+                    exc,
                 )
                 await _send_json_error(send, 401, "Invalid or unauthorized token")
                 return

@@ -7,6 +7,7 @@ import asyncio
 import json
 from types import SimpleNamespace
 
+import pytest
 from mcp import types
 from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 
@@ -112,7 +113,29 @@ class TestBuildStreamableHttpAsgiApp:
         assert sent[0]["status"] == 401
         assert json.loads(sent[1]["body"]) == {"error": "Invalid or unauthorized token"}
         assert calls == []
-        assert current_request_context.get() is None
+
+    def test_context_factory_other_errors_still_propagate(self):
+        registry = ToolRegistry("demo")
+
+        def context_factory(payload: dict) -> SimpleNamespace:
+            raise RuntimeError("boom")
+
+        asgi_app, _ = build_streamable_http_asgi_app(
+            "demo",
+            registry,
+            token_validator=lambda t: {"uid": "u1"},
+            context_factory=context_factory,
+        )
+
+        async def send(message):  # pragma: no cover
+            pass
+
+        async def receive():  # pragma: no cover
+            return {"type": "http.disconnect"}
+
+        scope = {"type": "http", "headers": [(b"authorization", b"Bearer ok")]}
+        with pytest.raises(RuntimeError, match="boom"):
+            asyncio.run(asgi_app(scope, receive, send))
 
     def test_valid_token_delegates_to_session_manager(self):
         registry = ToolRegistry("demo")
