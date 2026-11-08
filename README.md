@@ -380,6 +380,10 @@ principal is `sha256(token)`, which binds a session to the exact token that
 created it: a reissued or refreshed token is a new principal and cannot reuse
 the old token's sessions, so pass `principal_of` whenever your tokens rotate.
 
+Idle reaping does not apply while a GET stream is held open or a request is in
+flight, so a connection kept open by the client is bounded by the reverse
+proxy's read timeout, not by `session_idle_timeout`.
+
 **Context lifetime caveat.** Tool calls of a session run inside the session's
 own task, which keeps the context built for the **session-creating** request.
 Follow-up requests are still authenticated (so a revoked or expired token is
@@ -508,6 +512,8 @@ library imports nothing from your framework.
 | `principal_of` | `(token_payload) -> str` | ASGI app only: the caller id each MCP session is bound to (see *Authentication*). Defaults to a SHA-256 of the bearer token. |
 | `context_factory` | `(token_payload) -> context` | ASGI app only: builds the per-request context from the validated payload and publishes it on `current_request_context`. `None` means no context is published and handlers are built without `context` injection (`inject_context=False` on `build_mcp_server`). |
 | `session_guard` | `(raw_bearer_token, host_context) -> None` | ASGI app only: called on **every** authenticated HTTP request, after the token validates and before it is handled — including follow-up requests on an already-open session. Unlike `request_hook`, whose failures are logged and swallowed, any exception it raises rejects the request like an invalid token (401). Use it to re-check per-request authorization (token revocation, caller status) for the session's whole lifetime. `None` (the default) guards nothing. |
+| `session_idle_timeout` | `float \| None` (default the SDK's 1800 s) | ASGI app only: seconds a stateful session may go without any request in flight or open GET stream before it is terminated; its id then answers 404. `None` disables the timeout. |
+| `max_sessions` | `int \| None` (default the SDK's 10000) | ASGI app only: maximum concurrent stateful sessions; a request that would open another one gets 503. `None` removes the limit. The cap is global, not per caller. |
 
 The types `AuditHook`, `ContextFactory`, `ErrorHandler`, `PrincipalResolver`, `RequestHook` and
 `SessionGuard` are exported for annotating your own wrappers. `current_request_context` is the

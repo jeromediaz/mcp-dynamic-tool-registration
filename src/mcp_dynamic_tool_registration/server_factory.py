@@ -58,7 +58,11 @@ from mcp import types
 from mcp.server.auth.middleware.bearer_auth import AuthenticatedUser
 from mcp.server.auth.provider import AccessToken
 from mcp.server.lowlevel import Server
-from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
+from mcp.server.streamable_http_manager import (
+    DEFAULT_MAX_SESSIONS,
+    DEFAULT_SESSION_IDLE_TIMEOUT,
+    StreamableHTTPSessionManager,
+)
 
 from .argument_limits import (
     DEFAULT_ARGUMENT_LIMITS,
@@ -943,6 +947,8 @@ def build_streamable_http_asgi_app(
     principal_of: PrincipalResolver | None = None,
     session_guard: SessionGuard | None = None,
     argument_limits: ArgumentLimits | None = None,
+    session_idle_timeout: float | None = DEFAULT_SESSION_IDLE_TIMEOUT,
+    max_sessions: int | None = DEFAULT_MAX_SESSIONS,
 ) -> tuple[AsgiApp, StreamableHTTPSessionManager]:
     """Build a bearer-token-gated Streamable HTTP ASGI app for one MCP server.
 
@@ -986,6 +992,13 @@ def build_streamable_http_asgi_app(
             status) for the lifetime of a session, not just at
             ``initialize``. ``None`` (the default) guards nothing.
         argument_limits: Passed through to :func:`build_mcp_server`.
+        session_idle_timeout: Seconds a stateful session may go without any
+            request in flight or open GET stream before it is terminated (its
+            id then answers 404); ``None`` disables the timeout. Defaults to
+            the SDK's value.
+        max_sessions: Maximum concurrent stateful sessions; a request that
+            would open another one gets a 503; ``None`` removes the limit.
+            Defaults to the SDK's value (the cap is global, not per caller).
     """
     mcp_server = build_mcp_server(
         name,
@@ -1016,7 +1029,12 @@ def build_streamable_http_asgi_app(
     # bound to one caller for its lifetime: the SDK rejects a request whose
     # ``scope["user"]`` principal differs from the session creator's, which
     # is why asgi_app publishes the caller as an SDK ``AuthenticatedUser``.
-    session_manager = StreamableHTTPSessionManager(app=mcp_server, stateless=False)
+    session_manager = StreamableHTTPSessionManager(
+        app=mcp_server,
+        stateless=False,
+        session_idle_timeout=session_idle_timeout,
+        max_sessions=max_sessions,
+    )
 
     async def asgi_app(scope: Mapping[str, Any], receive: Any, send: Any) -> None:
         if scope["type"] != "http":

@@ -203,6 +203,42 @@ class TestBuildStreamableHttpAsgiApp:
         asyncio.run(asgi_app(scope, receive, send))
         assert called is False
 
+    def test_session_manager_keeps_the_sdk_defaults(self):
+        """Literal numbers on purpose: this pins the SDK defaults so an SDK
+        change is noticed."""
+        registry = ToolRegistry("demo")
+        _, session_manager = build_streamable_http_asgi_app(
+            "demo",
+            registry,
+            token_validator=lambda t: {"uid": "u1"},
+        )
+        assert session_manager.session_idle_timeout == 1800
+        assert session_manager.max_sessions == 10000
+
+    def test_session_limits_are_forwarded_to_the_session_manager(self):
+        registry = ToolRegistry("demo")
+        _, session_manager = build_streamable_http_asgi_app(
+            "demo",
+            registry,
+            token_validator=lambda t: {"uid": "u1"},
+            session_idle_timeout=60,
+            max_sessions=5,
+        )
+        assert session_manager.session_idle_timeout == 60
+        assert session_manager.max_sessions == 5
+
+    def test_session_limits_can_be_disabled(self):
+        registry = ToolRegistry("demo")
+        _, session_manager = build_streamable_http_asgi_app(
+            "demo",
+            registry,
+            token_validator=lambda t: {"uid": "u1"},
+            session_idle_timeout=None,
+            max_sessions=None,
+        )
+        assert session_manager.session_idle_timeout is None
+        assert session_manager.max_sessions is None
+
 
 class TestAsgiAppSeams:
     """Tests for the host-seam parameters: ``context_factory=None``,
