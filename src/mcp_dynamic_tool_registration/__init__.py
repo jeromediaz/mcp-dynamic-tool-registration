@@ -47,7 +47,7 @@ from .tool_decorator import (
     register_tool,
 )
 
-__version__ = "0.2.3"
+__version__ = "0.3.0"
 
 __all__: list[str] = [
     "DEFAULT_ARGUMENT_LIMITS",
