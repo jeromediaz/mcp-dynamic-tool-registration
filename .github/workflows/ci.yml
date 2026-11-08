@@ -15,7 +15,7 @@ jobs:
     strategy:
       matrix:
         python-version: ["3.12", "3.13"]
-        mcp-version: ["1.28.1", "latest"]
+        mcp-version: ["1.30.0", "latest"]
     steps:
       - uses: actions/checkout@v7
         with:
