@@ -7,6 +7,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from mcp.server.lowlevel.server import request_ctx
 
 from mcp_dynamic_tool_registration.elicitation import (
     _ELICITATION_TIMEOUT_SECONDS,
@@ -51,7 +52,17 @@ class TestConfirmDestructive:
         session.elicit.assert_called_once_with(
             message="Delete note 'Foo'?",
             requestedSchema={"type": "object", "properties": {}},
+            related_request_id=None,
         )
+
+    def test_elicits_on_the_tool_call_request_stream(self):
+        session = _session(action="accept")
+        token = request_ctx.set(MagicMock(request_id="req-9"))
+        try:
+            asyncio.run(confirm_destructive(session, "Delete this?"))
+        finally:
+            request_ctx.reset(token)
+        assert session.elicit.call_args.kwargs["related_request_id"] == "req-9"
 
     def test_checks_elicitation_capability_specifically(self):
         session = _session(action="accept")

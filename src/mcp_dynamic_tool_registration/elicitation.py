@@ -14,6 +14,7 @@ import asyncio
 from typing import Any
 
 from mcp import types
+from mcp.server.lowlevel.server import request_ctx
 
 _EMPTY_SCHEMA: dict[str, Any] = {"type": "object", "properties": {}}
 
@@ -26,6 +27,19 @@ _ELICITATION_TIMEOUT_SECONDS = 60.0
 _ELICITATION_CAPABILITY = types.ClientCapabilities(
     elicitation=types.ElicitationCapability()
 )
+
+
+def _current_request_id() -> types.RequestId | None:
+    """Id of the tool-call request being served, or None outside one.
+
+    Passed as ``related_request_id`` so the Streamable HTTP transport sends
+    the prompt on that request's own response stream; without it the prompt
+    goes to the optional standalone GET stream, which a client may not hold.
+    """
+    try:
+        return request_ctx.get().request_id
+    except LookupError:
+        return None
 
 
 class ElicitationNotSupportedError(Exception):
@@ -64,7 +78,11 @@ async def confirm_destructive(mcp_session: Any, message: str) -> bool:
 
     try:
         result: types.ElicitResult = await asyncio.wait_for(
-            mcp_session.elicit(message=message, requestedSchema=_EMPTY_SCHEMA),
+            mcp_session.elicit(
+                message=message,
+                requestedSchema=_EMPTY_SCHEMA,
+                related_request_id=_current_request_id(),
+            ),
             timeout=_ELICITATION_TIMEOUT_SECONDS,
         )
     except TimeoutError:
