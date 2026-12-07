@@ -232,12 +232,11 @@ class TestCoercionDepthCap:
             {"body": nested(_MAX_COERCE_DEPTH)}, self.In
         )
         assert coerce_json_strings({"body": nested(_MAX_COERCE_DEPTH)})
+        too_deep = {"body": nested(_MAX_COERCE_DEPTH + 1)}
         with pytest.raises(_ArgumentsTooDeepError):
-            coerce_json_strings_with_schema(
-                {"body": nested(_MAX_COERCE_DEPTH + 1)}, self.In
-            )
+            coerce_json_strings_with_schema(too_deep, self.In)
         with pytest.raises(_ArgumentsTooDeepError):
-            coerce_json_strings({"body": nested(_MAX_COERCE_DEPTH + 1)})
+            coerce_json_strings(too_deep)
 
     def test_nesting_within_the_cap_is_still_coerced(self):
         inner: object = ["leaf"]

@@ -134,8 +134,9 @@ class TestBuildStreamableHttpAsgiApp:
             return {"type": "http.disconnect"}
 
         scope = {"type": "http", "headers": [(b"authorization", b"Bearer ok")]}
+        request = asgi_app(scope, receive, send)
         with pytest.raises(RuntimeError, match="boom"):
-            asyncio.run(asgi_app(scope, receive, send))
+            asyncio.run(request)
 
     def test_valid_token_delegates_to_session_manager(self):
         registry = ToolRegistry("demo")

@@ -26,8 +26,9 @@ class TestDefaults:
         assert DEFAULT_ARGUMENT_LIMITS.field_max_length == {}
 
     def test_limits_are_frozen(self):
+        limits = ArgumentLimits()
         with pytest.raises(dataclasses.FrozenInstanceError):
-            DEFAULT_ARGUMENT_LIMITS.max_string_length = 1  # type: ignore[misc]
+            limits.max_string_length = 1  # type: ignore[misc]
 
 
 class TestStringCap:
